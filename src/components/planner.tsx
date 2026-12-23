@@ -89,7 +89,10 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
   }, [data, status, save, blocked, recovery]);
 
   function change(next: PlannerData, mealIds: readonly string[] = []) {
-    const normalized = next.ingredientFormatVersion && next.dailyGoals && next.goalTemplates && next.goalModes && next.bench.every(meal => meal.ingredients) && next.days.every(day => day.meals.every(meal => meal.ingredients)) ? next : plannerSchema.parse(next);
+    const normalized = next.ingredientFormatVersion && next.dailyGoals && next.goalTemplates && next.goalModes && next.weightGoal !== undefined
+      && next.bench.every(meal => meal.ingredients && typeof meal.favorite === "boolean")
+      && next.days.every(day => day.meals.every(meal => meal.ingredients && typeof meal.favorite === "boolean"))
+      ? next : plannerSchema.parse(next);
     const version = ++editVersion.current;
     if (mealIds.length) setPendingMeals(pending => markMealsPending(pending, mealIds, version));
     latest.current = normalized;
@@ -158,6 +161,21 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
     replaceList(next, location, original ? list(location).map(m => m.id === original.id ? meal : m) : [...list(location), meal]);
     change(next, [meal.id]); setEditing(null);
   }
+  function setFavorite(entries: readonly MealRef[], favorite: boolean) {
+    const current = latest.current;
+    if (!current) return;
+    const next = structuredClone(current);
+    let changed = false;
+    for (const { location, id } of entries) {
+      const meals = location === "bench" ? next.bench : next.days[location]?.meals;
+      const meal = meals?.find(item => item.id === id);
+      if (meal && meal.favorite !== favorite) {
+        meal.favorite = favorite;
+        changed = true;
+      }
+    }
+    if (changed) change(next);
+  }
   function importFile(file: File) {
     void file.text().then(text => {
       const parsed = plannerSchema.safeParse(JSON.parse(text));
@@ -179,7 +197,7 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
   return <Dashboard MealForm={MealForm} data={data} email={email} status={status} blocked={blocked} recovery={recovery} selectedDay={selectedDay} pendingMeals={pendingMeals}
     editing={editing}
     onChange={change} onSelectDay={setSelectedDay} onEdit={openEditing}
-    onMove={move} onRemove={remove} onDuplicate={duplicate} onSaveMeal={saveMeal}
+    onMove={move} onRemove={remove} onDuplicate={duplicate} onSaveMeal={saveMeal} onToggleFavorite={setFavorite}
     onRetry={() => { setBlocked(false); setStatus("Ponawianie zapisu…"); }}
     onRecover={() => { if (recovery && window.confirm("Zastąpić dane z chmury lokalną kopią?")) { setRecovery(null); change(recovery); } }}
     onDiscard={() => { if (window.confirm("Odrzucić lokalną kopię?")) { localStorage.removeItem(backupKey); setRecovery(null); setStatus("Zapisano w chmurze"); } }}
@@ -239,7 +257,7 @@ export function MealForm({ meal, onCancel, onSave, inline = false, copiesCount =
     }
     if (useIngredients && !values.every(item => ingredientSchema.safeParse(item).success)) { setError("Sprawdź nazwy, gramatury i wartości składników. Gramatura musi być większa od zera; liczby nie mogą przekraczać 100 000."); return; }
     const result = mealSchema.safeParse({
-      id: meal?.id ?? crypto.randomUUID(), name: form.get("name"), note: form.get("note"), slot,
+      id: meal?.id ?? crypto.randomUUID(), name: form.get("name"), note: form.get("note"), slot, favorite: meal?.favorite ?? false,
       ...(useIngredients ? totals(values) : { protein, carbs, fat, calories: calories || Math.round(4 * protein + 4 * carbs + 9 * fat) }),
       ingredients: values,
     });
@@ -274,9 +292,9 @@ export function MealForm({ meal, onCancel, onSave, inline = false, copiesCount =
         <button type="button" disabled={ingredients.length >= 50} onClick={() => setIngredients(current => [...current, emptyIngredient()])}>Dodaj składnik</button>
         <p className="ingredient-total"><b>Razem:</b> {displayValue(ingredientTotals.calories)} kcal · B {displayValue(ingredientTotals.protein)} g · W {displayValue(ingredientTotals.carbs)} g · T {displayValue(ingredientTotals.fat)} g</p>
       </div>}
-      {copiesCount > 1 && <div className="copy-edit-option"><label className="ingredient-toggle"><input type="checkbox" checked={allCopies} onChange={e => setAllCopies(e.target.checked)} /> Zapisz we wszystkich kopiach ({copiesCount})</label><p>Kopie mają tę samą nazwę, typ i wartości odżywcze.</p>{allCopies && <p>Wszystkie kopie otrzymają te same wartości, typ, notatkę i składniki. Pozostaną w swoich dniach lub na benchu.</p>}</div>}
+      {copiesCount > 1 && <div className="copy-edit-option"><label className="ingredient-toggle"><input type="checkbox" checked={allCopies} onChange={e => setAllCopies(e.target.checked)} /> Zapisz we wszystkich kopiach ({copiesCount})</label><p>Kopie mają tę samą nazwę, typ i wartości odżywcze.</p>{allCopies && <p>Wszystkie kopie otrzymają te same wartości, typ, notatkę i składniki. Pozostaną w swoich dniach lub w sekcji „Do rozplanowania”.</p>}</div>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="modal-actions">{!inline && <button type="button" onClick={onCancel}>Anuluj</button>}<button className="primary">{meal ? "Zapisz posiłek" : "Dodaj na bench"}</button></div>
+      <div className="modal-actions">{!inline && <button type="button" onClick={onCancel}>Anuluj</button>}<button className="primary">{meal ? "Zapisz posiłek" : "Dodaj do rozplanowania"}</button></div>
     </form></section>;
   return inline ? form : <div className="overlay">{form}</div>;
 }

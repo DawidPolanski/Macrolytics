@@ -1,11 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyPlanner, plannerSchema } from "../src/lib/planner.ts";
+import { emptyPlanner, plannerSchema, plannerUpdateSchema } from "../src/lib/planner.ts";
+import { weightChartScale } from "../src/lib/weight-chart.ts";
 
 test("existing planner data gains an empty weight history", () => {
-  const { weightHistory, ...oldData } = emptyPlanner();
+  const { weightHistory, weightGoal, ...oldData } = emptyPlanner();
   assert.deepEqual(plannerSchema.parse(oldData).weightHistory, []);
+  assert.equal(plannerSchema.parse(oldData).weightGoal, null);
   assert.deepEqual(weightHistory, []);
+  assert.equal(weightGoal, null);
+});
+
+test("weight goals support an optional date and survive serialization", () => {
+  const planner = { ...emptyPlanner(), weightGoal: { weight: 72.5, targetDate: "2027-06-01" } };
+  assert.deepEqual(plannerSchema.parse(JSON.parse(JSON.stringify(planner))).weightGoal, planner.weightGoal);
+  assert.equal(plannerSchema.parse({ ...planner, weightGoal: { weight: 72.5, targetDate: null } }).weightGoal.targetDate, null);
+  assert.equal(plannerUpdateSchema.safeParse(planner).success, true);
+});
+
+test("invalid weight goals are rejected", () => {
+  for (const weightGoal of [
+    { weight: 0, targetDate: null },
+    { weight: 1001, targetDate: null },
+    { weight: 72.5, targetDate: "2027-02-30" },
+  ]) {
+    assert.equal(plannerSchema.safeParse({ ...emptyPlanner(), weightGoal }).success, false);
+  }
 });
 
 test("multiple measurements in one week retain their dates", () => {
@@ -27,4 +47,21 @@ test("invalid dates, duplicate dates and invalid weights are rejected", () => {
   ]) {
     assert.equal(plannerSchema.safeParse({ ...emptyPlanner(), weightHistory }).success, false);
   }
+});
+
+test("weight chart scale includes the goal and gives a single measurement useful context", () => {
+  const scale = weightChartScale([74.75]);
+  assert.ok(scale);
+  assert.ok(scale.lower <= 74.75);
+  assert.ok(scale.upper >= 74.75);
+  assert.ok(scale.upper - scale.lower >= 6);
+
+  const withGoal = weightChartScale([74.75, 62]);
+  assert.ok(withGoal);
+  assert.ok(withGoal.lower <= 62);
+  assert.ok(withGoal.upper >= 74.75);
+});
+
+test("weight chart scale is absent when there are no measurements to plot", () => {
+  assert.equal(weightChartScale([]), null);
 });

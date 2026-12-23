@@ -18,6 +18,7 @@ type Props = {
   onMove: (meal: MealRef, target: Location, slot?: Slot, before?: string) => void;
   onRemove: (location: Location, id: string) => void; onDuplicate: (location: Location, meal: Meal) => void;
   onSaveMeal: (location: Location, meal: Meal, original?: Meal, copies?: readonly MealCopyTarget[]) => string | void;
+  onToggleFavorite: (meals: readonly MealRef[], favorite: boolean) => void;
   onRetry: () => void; onRecover: () => void; onDiscard: () => void;
   onImport: (file: File) => void; onExport: () => void; onLogout: () => void;
 };
@@ -57,7 +58,7 @@ function dropZoneKey(target: MealDropTarget | null) {
   return "slot" in target ? `${target.location}:${target.slot}` : target.location;
 }
 
-function Icon({ name }: { name: "return" | "copy" | "trash" | "edit" | "plus" | "sun" | "moon" | "menu" }) {
+function Icon({ name }: { name: "return" | "copy" | "trash" | "edit" | "plus" | "sun" | "moon" | "menu" | "star" }) {
   const paths = {
     return: <><path d="M9 14 5 10l4-4" /><path d="M5 10h9a5 5 0 0 1 0 10h-2" /></>,
     copy: <><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
@@ -67,6 +68,7 @@ function Icon({ name }: { name: "return" | "copy" | "trash" | "edit" | "plus" | 
     sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></>,
     moon: <path d="M20 15.5A8 8 0 0 1 8.5 4 8 8 0 1 0 20 15.5Z" />,
     menu: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
+    star: <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.2 5.9-.9L12 3.5Z" />,
   };
   return <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
@@ -76,6 +78,8 @@ export function Dashboard(p: Props) {
   const { MealForm } = p;
   const [view, setView] = useState<"planner" | "meals">("planner");
   const [hover, setHover] = useState("");
+  const [mealSearch, setMealSearch] = useState("");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [nativeDrag, setNativeDrag] = useState<MealRef | null>(null);
   const [dragVisual, setDragVisual] = useState<{ name: string; x: number; y: number } | null>(null);
   const [formKey, setFormKey] = useState(0);
@@ -92,6 +96,12 @@ export function Dashboard(p: Props) {
     ...data.bench.map(meal => ({ meal, location: "bench" as const })),
     ...data.days.flatMap((day, location) => day.meals.map(meal => ({ meal, location }))),
   ]) : [];
+  const normalizedSearch = mealSearch.trim().toLocaleLowerCase("pl-PL");
+  const visibleMealGroups = mealGroups.filter(group => {
+    const matchesSearch = !normalizedSearch || group.some(({ meal }) => [meal.name, meal.note, ...meal.ingredients.map(item => item.name)]
+      .join(" ").toLocaleLowerCase("pl-PL").includes(normalizedSearch));
+    return matchesSearch && (!favoritesOnly || group.some(entry => entry.meal.favorite));
+  });
   const active = data.days.filter(day => day.meals.length > 0);
   const dayTotals = data.days.map(day => totals(day.meals));
   const week = totals(data.days.flatMap(day => day.meals));
@@ -126,7 +136,7 @@ export function Dashboard(p: Props) {
   function mealIndicator(meal: Meal) {
     const pending = p.pendingMeals.has(meal.id);
     const paused = p.blocked || !!p.recovery;
-    return <span className="meal-indicator">{pending && <span role="status" title={paused ? "Posiłek nie został zapisany" : "Zapisywanie posiłku"} aria-label={paused ? "Posiłek nie został zapisany" : "Zapisywanie posiłku"}>{paused ? <span className="meal-save-error" aria-hidden="true">!</span> : <span className="meal-spinner" aria-hidden="true" />}</span>}</span>;
+    return <span className="meal-indicator">{pending && <span role="status" title={paused ? "Sprawdź komunikat zapisu i ponów zapis" : "Zapisywanie posiłku"} aria-label={paused ? "Posiłek nie został zapisany. Sprawdź komunikat zapisu." : "Zapisywanie posiłku"}>{paused ? <span className="meal-save-error">Nie zapisano</span> : <span className="meal-spinner" aria-hidden="true" />}</span>}</span>;
   }
 
   function applyDrop(item: MealRef, target: MealDropTarget) {
@@ -220,7 +230,7 @@ export function Dashboard(p: Props) {
         <span className="chip-macros"><b className="protein">B {fmt(meal.protein)}</b><b className="carbs">W {fmt(meal.carbs)}</b><b className="fat">T {fmt(meal.fat)}</b></span>
       </div>
       <div className="chip-actions">
-        {location !== "bench" && <button className="icon-btn" aria-label={`Przenieś ${meal.name} na bench`} title="Przenieś na bench" onClick={() => p.onMove({ location, id: meal.id }, "bench")}><Icon name="return" /></button>}
+        {location !== "bench" && <button className="icon-btn" aria-label={`Przenieś ${meal.name} do rozplanowania`} title="Przenieś do rozplanowania" onClick={() => p.onMove({ location, id: meal.id }, "bench")}><Icon name="return" /></button>}
         <button className="icon-btn" aria-label={full ? `Nie można powielić ${meal.name}: osiągnięto limit 200 posiłków` : `Powiel ${meal.name}`} title={full ? "Osiągnięto limit 200 posiłków" : "Powiel"} disabled={full} onClick={() => p.onDuplicate(location, meal)}><Icon name="copy" /></button>
         <button className="icon-btn" aria-label={`Usuń ${meal.name}`} title="Usuń" onClick={() => p.onRemove(location, meal.id)}><Icon name="trash" /></button>
       </div>
@@ -247,7 +257,7 @@ export function Dashboard(p: Props) {
         data-drop-zone="trash" aria-label="Kosz na posiłki — przeciągnij posiłek tutaj" title="Przeciągnij posiłek tutaj, aby go usunąć">
         <Icon name="trash" /><span>Kosz</span>
       </div>
-      <details className="account-menu"><summary aria-label="Konto i dane"><Icon name="menu" /></summary><div><span>{p.email}</span><span role="status">{p.status}</span><button onClick={p.onExport}>Eksport danych</button><label className="button">Import danych<input type="file" accept=".json,application/json" hidden onChange={e => { if (e.target.files?.[0]) p.onImport(e.target.files[0]); e.target.value = ""; }} /></label><button onClick={() => { if (window.confirm("Usunąć wszystkie pozycje i wyzerować planer? Historia wagi zostanie zachowana.")) p.onChange({ ...emptyPlanner(), theme: data.theme, weightHistory: data.weightHistory }); }}>Reset planera</button><button onClick={p.onLogout}>Wyloguj</button></div></details>
+      <details className="account-menu"><summary aria-label="Konto i dane"><Icon name="menu" /></summary><div><span>{p.email}</span><span role="status">{p.status}</span><button onClick={p.onExport}>Eksport danych</button><label className="button">Import danych<input type="file" accept=".json,application/json" hidden onChange={e => { if (e.target.files?.[0]) p.onImport(e.target.files[0]); e.target.value = ""; }} /></label><button onClick={() => { if (window.confirm("Usunąć wszystkie pozycje i wyzerować planer? Historia i cel wagi zostaną zachowane.")) p.onChange({ ...emptyPlanner(), theme: data.theme, weightHistory: data.weightHistory, weightGoal: data.weightGoal }); }}>Reset planera</button><button onClick={p.onLogout}>Wyloguj</button></div></details>
     </header>
     <div className="legend"><span><b className="protein">B</b> białko (g)</span><span><b className="carbs">W</b> węglowodany (g)</span><span><b className="fat">T</b> tłuszcze (g)</span><span>Trzymając posiłek, przewijaj dni kółkiem myszy lub przy krawędzi listy.</span></div>
     <div className="sync-notices">
@@ -312,30 +322,38 @@ export function Dashboard(p: Props) {
         </section>
       </div>
       <div className="right-column">
-        <section className={`panel bench ${hover === "bench" ? "hovered" : ""}`} data-drop-zone="bench" aria-label="Bench">
-          <div className="panel-title"><h2>Bench</h2><span className="count">{data.bench.length}</span><button className="primary add-meal" onClick={() => setView("meals")}><Icon name="plus" /> Nowy posiłek</button></div>
-          <p>Posiłki na benchu nie liczą się do dni ani średnich tygodnia.</p>
+        <section className={`panel bench ${hover === "bench" ? "hovered" : ""}`} data-drop-zone="bench" aria-label="Do rozplanowania">
+          <div className="panel-title"><h2>Do rozplanowania</h2><span className="count">{data.bench.length}</span><button className="primary add-meal" onClick={() => setView("meals")}><Icon name="plus" /> Nowy posiłek</button></div>
+          <p>Posiłki tutaj nie są jeszcze przypisane do dnia i nie liczą się do podsumowań.</p>
           <div className="bench-grid">{data.bench.map(meal => <div key={meal.id} data-drop-before={meal.id}>{chip(meal, "bench")}</div>)}</div>
-          {!data.bench.length && <div className="empty-bench">Bench jest pusty. Dodaj posiłek albo upuść tu posiłek z dnia.</div>}
+          {!data.bench.length && <div className="empty-bench">{data.days.every(day => day.meals.length === 0)
+            ? <><strong>Zacznij od pierwszego posiłku</strong><span>Utwórz posiłek, a potem przeciągnij go do wybranego dnia i pory.</span><button className="primary" onClick={() => setView("meals")}>Utwórz pierwszy posiłek</button></>
+            : <span>Brak posiłków do rozplanowania. Przeciągnij tu posiłek z dnia, aby go odłożyć.</span>}</div>}
         </section>
-        <WeightTracker history={data.weightHistory} onChange={weightHistory => p.onChange({ ...data, weightHistory })} />
+        <WeightTracker history={data.weightHistory} goal={data.weightGoal} onChange={weightHistory => p.onChange({ ...data, weightHistory })} onGoalChange={weightGoal => p.onChange({ ...data, weightGoal })} />
       </div>
     </div> : <div className="meals-view">
       <MealForm key={formKey} inline onCancel={() => setView("planner")} onSave={meal => { const error = p.onSaveMeal("bench", meal); if (error) return error; setFormKey(key => key + 1); }} />
-      <section className="panel all-meals"><div className="panel-title"><h2>Wszystkie posiłki</h2><span>{mealGroups.length} różnych pozycji · nowe trafiają na bench</span></div>
-        <div className="table-scroll"><table><thead><tr><th>Nazwa</th><th>Typ</th><th>kcal</th><th className="protein">B</th><th className="carbs">W</th><th className="fat">T</th><th>Gdzie</th><th>Akcje</th></tr></thead><tbody>{mealGroups.map(group => {
+      <section className="panel all-meals"><div className="panel-title"><h2>Wszystkie posiłki</h2><span>{visibleMealGroups.length === mealGroups.length ? mealGroups.length : `${visibleMealGroups.length} z ${mealGroups.length}`} pozycji · nowe trafiają do rozplanowania</span></div>
+        <div className="meal-search-controls">
+          <label className="meal-search">Szukaj po nazwie, notatce lub składniku<input type="search" value={mealSearch} onChange={event => setMealSearch(event.target.value)} placeholder="np. kurczak" /></label>
+          <label className="favorite-filter"><input type="checkbox" checked={favoritesOnly} onChange={event => setFavoritesOnly(event.target.checked)} /> Tylko ulubione</label>
+        </div>
+        <div className="table-scroll"><table><thead><tr><th>Nazwa</th><th>Typ</th><th>kcal</th><th className="protein">B</th><th className="carbs">W</th><th className="fat">T</th><th>Gdzie</th><th>Akcje</th></tr></thead><tbody>{visibleMealGroups.length ? visibleMealGroups.map(group => {
           const { meal, location } = group[0];
           const pendingMeal = group.find(entry => p.pendingMeals.has(entry.meal.id))?.meal ?? meal;
-          const locationName = (where: Location) => where === "bench" ? "Bench" : dayNames[where];
+          const locationName = (where: Location) => where === "bench" ? "Do rozplanowania" : dayNames[where];
+          const favorite = group.some(entry => entry.meal.favorite);
+          const favoriteTargets = group.map(entry => ({ location: entry.location, id: entry.meal.id }));
           const actions = (entry: typeof group[number], label: string) => <><button className="icon-btn" aria-label={`Edytuj ${meal.name}: ${label}`} title="Edytuj" onClick={() => p.onEdit(entry)}><Icon name="edit" /></button> <button className="icon-btn" aria-label={`Usuń ${meal.name}: ${label}`} title="Usuń" onClick={() => p.onRemove(entry.location, entry.meal.id)}><Icon name="trash" /></button></>;
           return <tr key={mealGroupKey(meal)}>
-            <td><div className="meal-name-row">{meal.name}{mealIndicator(pendingMeal)}</div></td><td>{slotName(meal.slot)}</td><td className="calories">{fmt(meal.calories)}</td><td className="protein">{fmt(meal.protein)}</td><td className="carbs">{fmt(meal.carbs)}</td><td className="fat">{fmt(meal.fat)}</td>
+            <td><div className="meal-table-name"><button type="button" className={`favorite-toggle${favorite ? " is-favorite" : ""}`} aria-label={`${favorite ? "Usuń" : "Dodaj"} ${meal.name} ${favorite ? "z" : "do"} ulubionych`} aria-pressed={favorite} title={favorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"} onClick={() => p.onToggleFavorite(favoriteTargets, !favorite)}><Icon name="star" /></button><div className="meal-name-row">{meal.name}{mealIndicator(pendingMeal)}</div></div></td><td>{slotName(meal.slot)}</td><td className="calories">{fmt(meal.calories)}</td><td className="protein">{fmt(meal.protein)}</td><td className="carbs">{fmt(meal.carbs)}</td><td className="fat">{fmt(meal.fat)}</td>
             <td>{group.length === 1 ? locationName(location) : <details className="meal-copies"><summary>{group.length} kopii</summary><ul>{group.map((entry, index) => {
               const label = `${locationName(entry.location)} · ${index + 1}`;
               return <li key={`${entry.location}:${entry.meal.id}`}><div><b>{label}</b>{entry.meal.note && <small>{entry.meal.note}</small>}{!!entry.meal.ingredients?.length && <small>Składniki: {entry.meal.ingredients.map(item => item.name).join(", ")}</small>}</div><span>{actions(entry, label)}</span></li>;
             })}</ul></details>}</td><td>{group.length === 1 ? actions(group[0], locationName(location)) : <><button className="edit-all-copies" onClick={() => p.onEdit({ location, meal, allCopies: true })}>Edytuj wszystkie ({group.length})</button><span className="copies-hint">Pojedynczo: rozwiń kopie</span></>}</td>
           </tr>;
-        })}</tbody></table></div><button onClick={() => setView("planner")}>← Wróć do planera</button>
+        }) : <tr><td className="empty-meal-results" colSpan={8}>{mealGroups.length ? "Nie znaleziono posiłków. Zmień wyszukiwanie lub wyłącz filtr ulubionych." : "Brak posiłków. Utwórz pierwszy w formularzu obok."}</td></tr>}</tbody></table></div><button onClick={() => setView("planner")}>← Wróć do planera</button>
       </section>
     </div>}
     {dragVisual && <div ref={dragGhost} className="meal-drag-preview" style={{ left: dragVisual.x, top: dragVisual.y }} aria-hidden="true">{dragVisual.name}</div>}

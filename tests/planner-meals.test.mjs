@@ -7,6 +7,16 @@ const meal = (overrides = {}) => mealSchema.parse({
   calories: 300, protein: 20, carbs: 30, fat: 10, ...overrides,
 });
 
+test("legacy meals default to not favorite and favorite state persists", () => {
+  const planner = emptyPlanner();
+  planner.bench = [meal()];
+  planner.days[0].meals = [meal({ id: "favorite", favorite: true })];
+  const parsed = plannerSchema.parse(JSON.parse(JSON.stringify(planner)));
+  assert.equal(parsed.bench[0].favorite, false);
+  assert.equal(parsed.days[0].meals[0].favorite, true);
+  assert.equal(plannerUpdateSchema.safeParse(parsed).success, true);
+});
+
 test("meal grouping combines identical values but keeps different types or values separate", () => {
   const entries = [
     { location: 0, meal: meal() },

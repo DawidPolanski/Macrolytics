@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectiveGoal, emptyPlanner, goalProgress, macroShares, plannerSchema, plannerUpdateSchema, setGoalMode, updateDayGoal } from "../src/lib/planner.ts";
+import { defaultGoals, effectiveGoal, emptyPlanner, goalProgress, macroShares, plannerSchema, plannerUpdateSchema, setGoalMode, updateDayGoal } from "../src/lib/planner.ts";
 
 test("macro shares reflect calories from each macro and handle days without macros", () => {
   assert.deepEqual(macroShares({ protein: 25, carbs: 25, fat: 200 / 9 }), [25, 25, 50]);
   assert.deepEqual(macroShares({ protein: 0, carbs: 0, fat: 0 }), [0, 0, 0]);
   assert.deepEqual(macroShares({ protein: 0, carbs: 0, fat: 10 }), [0, 0, 100]);
+});
+
+test("default macro targets add up to the default calorie target", () => {
+  assert.equal(4 * defaultGoals.protein + 4 * defaultGoals.carbs + 9 * defaultGoals.fat, defaultGoals.calories);
 });
 
 test("legacy goals become independent goals for all seven days", () => {

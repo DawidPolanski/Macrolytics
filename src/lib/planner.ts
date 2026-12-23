@@ -27,6 +27,7 @@ export const mealSchema = z.object({
   id: z.string().min(1).max(100),
   name: z.string().trim().min(1).max(120),
   note: z.string().max(200),
+  favorite: z.boolean().default(false),
   protein: number,
   carbs: number,
   fat: number,
@@ -35,11 +36,15 @@ export const mealSchema = z.object({
   ingredients: ingredientsSchema.default([]),
 });
 const mealUpdateSchema = mealSchema.extend({ ingredients: ingredientsSchema });
-export const defaultGoals = { calories: 2800, protein: 160, carbs: 330, fat: 80 };
+export const defaultGoals = { calories: 2800, protein: 160, carbs: 360, fat: 80 };
 const goalsSchema = z.object({ calories: number, protein: number, carbs: number, fat: number });
 const goalTemplatesSchema = z.object({ training: goalsSchema, rest: goalsSchema });
 const goalModeSchema = z.enum(["custom", "training", "rest"]);
 const weightValue = z.number().finite().gt(0).max(1000);
+export const weightGoalSchema = z.object({
+  weight: weightValue,
+  targetDate: z.iso.date().nullable(),
+});
 const weightEntrySchema = z.union([
   z.object({ date: z.iso.date(), weight: weightValue }),
   z.object({ week: z.iso.date().refine(date => new Date(`${date}T00:00:00Z`).getUTCDay() === 1), weight: weightValue })
@@ -62,6 +67,7 @@ const plannerStateSchema = z.object({
   goalModes: z.array(goalModeSchema).length(7).optional(),
   ingredientFormatVersion: z.literal(2).optional(),
   weightHistory: weightHistorySchema.default([]),
+  weightGoal: weightGoalSchema.nullable().default(null),
 });
 export const plannerSchema = plannerStateSchema.transform(data => ({
   ...data,
@@ -96,6 +102,7 @@ export const emptyPlanner = (): PlannerData => ({
   goalModes: dayNames.map(() => "custom"),
   ingredientFormatVersion: 2,
   weightHistory: [],
+  weightGoal: null,
 });
 export function setGoalMode(data: PlannerData, index: number, mode: GoalMode): PlannerData {
   return {

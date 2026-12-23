@@ -10,7 +10,7 @@ const client = createAuthClient();
 function Brand() {
   return (
     <div className={styles.brand}>
-      <Image src="/macrolytics-logo.png" alt="" width={46} height={46} priority className={styles.brandIcon} />
+      <Image src="/macrolytics-logo.png" alt="" width={46} height={46} className={styles.brandIcon} />
       <span className={styles.brandText}>
         <strong>Macrolytics</strong>
         <small>Twój plan. Twoje tempo.</small>
