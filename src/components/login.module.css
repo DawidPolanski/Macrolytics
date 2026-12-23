@@ -7,25 +7,25 @@
   min-height: 100svh;
   display: grid;
   place-items: center;
-  padding: clamp(20px, 5vw, 64px);
+  padding: 0;
   overflow: hidden;
   color: var(--ink);
-  background:
-    radial-gradient(ellipse at 12% 9%, rgb(200 228 179 / 44%), transparent 34%),
-    radial-gradient(ellipse at 92% 91%, rgb(227 233 215 / 70%), transparent 38%),
-    #f5f7f2;
+  background: #fff;
 }
 
 .frame {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(400px, .88fr);
-  width: min(100%, 1120px);
-  min-height: 660px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+  min-height: 100svh;
   overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 75%);
-  border-radius: 28px;
+  border: 0;
+  border-radius: 0;
   background: #fff;
-  box-shadow: 0 28px 90px rgb(22 41 25 / 13%), 0 3px 12px rgb(22 41 25 / 5%);
+}
+
+.intro > * {
+  width: min(100%, 500px);
 }
 
 .intro {
@@ -66,20 +66,13 @@
 }
 
 .brandIcon {
-  display: grid;
+  display: block;
   flex: 0 0 46px;
   width: 46px;
   height: 46px;
-  place-items: center;
   border-radius: 14px;
-  color: #19351f;
-  background: var(--leaf);
+  object-fit: cover;
   box-shadow: 0 5px 16px rgb(0 0 0 / 14%);
-}
-
-.brandMark {
-  width: 25px;
-  height: 25px;
 }
 
 .brandText {
@@ -242,9 +235,14 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: center;
   min-width: 0;
-  padding: clamp(38px, 6vw, 76px);
+  padding: clamp(38px, 7vw, 100px);
   background: #fff;
+}
+
+.panel > * {
+  width: min(100%, 430px);
 }
 
 .mobileBrand {
@@ -466,8 +464,7 @@
 }
 
 @media (max-width: 850px) {
-  .page { padding: 24px; }
-  .frame { grid-template-columns: minmax(0, .92fr) minmax(360px, 1fr); min-height: 620px; }
+  .frame { grid-template-columns: minmax(0, .92fr) minmax(360px, 1fr); min-height: 100svh; }
   .intro { padding: 38px; }
   .panel { padding: 42px; }
   .introCopy h2 { font-size: 48px; }
@@ -480,7 +477,7 @@
   .intro { display: none; }
   .panel { min-height: 100svh; padding: 28px clamp(22px, 7vw, 38px); }
   .mobileBrand { display: flex; margin-bottom: 48px; }
-  .mobileBrand .brandIcon { width: 42px; height: 42px; flex-basis: 42px; box-shadow: none; background: #eaf3dc; }
+  .mobileBrand .brandIcon { width: 42px; height: 42px; flex-basis: 42px; box-shadow: none; }
   .mobileBrand .brandText strong { color: var(--forest); font-size: 25px; }
   .mobileBrand .brandText small { color: var(--muted); }
   .panelHeading { margin-bottom: 26px; }

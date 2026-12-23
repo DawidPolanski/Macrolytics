@@ -1,31 +1,16 @@
 "use client";
 
 import { createAuthClient } from "@neondatabase/auth/next";
+import Image from "next/image";
 import { useState } from "react";
 import styles from "./login.module.css";
 
 const client = createAuthClient();
 
-function BrandMark() {
-  return (
-    <svg
-      className={styles.brandMark}
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-    >
-      <path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12" />
-    </svg>
-  );
-}
-
 function Brand() {
   return (
     <div className={styles.brand}>
-      <span className={styles.brandIcon}><BrandMark /></span>
+      <Image src="/macrolytics-logo.png" alt="" width={46} height={46} priority className={styles.brandIcon} />
       <span className={styles.brandText}>
         <strong>Macrolytics</strong>
         <small>Twój plan. Twoje tempo.</small>
@@ -161,7 +146,7 @@ export function Login() {
                   autoComplete="email"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="ty@example.com"
+                  placeholder="adres@email.pl"
                 />
               </div>
             </div>
