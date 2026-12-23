@@ -42,6 +42,8 @@ W panelu monitorowania wagi zapisuj pomiary z datą i ustaw wagę docelową, opc
 
 Starsze posiłki bez typu są pokazywane w kategorii „Dodatki”; można zmienić typ przez edycję lub przeniesienie. Import zastępuje cały planer i historię wagi, także gdy starszy plik nie zawiera pomiarów. Konflikt zapisu między urządzeniami nie nadpisuje danych w chmurze: odśwież stronę, a następnie świadomie przywróć lub odrzuć lokalną kopię. Lokalna kopia nie zastępuje kopii zapasowej.
 
+W widoku planera możesz też kliknąć „Dodaj” w pustym polu (lub „+” przy porze) i utworzyć posiłek albo wybrać zapisany: posiłek z „Do rozplanowania” jest przenoszony do dnia, a zaplanowany już gdzie indziej — kopiowany. Po usunięciu posiłku i po resecie planera przez 8 sekund (lub do następnej zmiany) dostępny jest przycisk „Cofnij”. Po wybraniu nazwy składnika użytego wcześniej puste pola wartości na 100 g wypełniają się same. Przy celu wagi widać, ile zostało do zrzucenia lub przybrania. „Nie pamiętam hasła” na ekranie logowania wysyła kod na e-mail i pozwala ustawić nowe hasło.
+
 ## Kontrola
 
 `npm run lint` oraz `npm run build`. Testy planera: `node --test --experimental-strip-types tests\*.test.mjs` (Node.js 22). Po skonfigurowaniu prawdziwego projektu Neon należy dodatkowo sprawdzić pełny przepływ kont oraz izolację danych użytkowników.

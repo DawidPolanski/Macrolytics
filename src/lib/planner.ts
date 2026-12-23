@@ -219,6 +219,36 @@ export function updateMealCopies(data: PlannerData, targets: readonly MealCopyTa
   };
 }
 
+export function plural(count: number, one: string, few: string, many: string) {
+  if (count === 1) return one;
+  const lastTwo = count % 100;
+  return count % 10 >= 2 && count % 10 <= 4 && (lastTwo < 12 || lastTwo > 14) ? few : many;
+}
+
+// A meal waiting in the bench is moved into the day; a meal already planned elsewhere is copied.
+export function placeMeal(data: PlannerData, source: MealRef, day: number, slot: Slot, newId: string): PlannerData | null {
+  const sourceList = source.location === "bench" ? data.bench : data.days[source.location]?.meals;
+  const meal = sourceList?.find(item => item.id === source.id);
+  const target = data.days[day];
+  if (!meal || !target || target.meals.length >= 200) return null;
+  const placed = { ...meal, slot, id: source.location === "bench" ? meal.id : newId };
+  return {
+    ...data,
+    bench: source.location === "bench" ? data.bench.filter(item => item.id !== meal.id) : data.bench,
+    days: data.days.map((current, i) => i === day ? { ...current, meals: [...current.meals, placed] } : current),
+  };
+}
+
+export function knownIngredients(data: PlannerData): Ingredient[] {
+  const known = new Map<string, Ingredient>();
+  for (const meal of [...data.bench, ...data.days.flatMap(day => day.meals)]) {
+    for (const ingredient of meal.ingredients) {
+      if (ingredient.per100) known.set(ingredient.name.toLocaleLowerCase("pl-PL"), ingredient);
+    }
+  }
+  return [...known.values()].sort((a, b) => a.name.localeCompare(b.name, "pl-PL"));
+}
+
 export function macroShares({ protein, carbs, fat }: Pick<Meal, "protein" | "carbs" | "fat">) {
   const energy = protein * 4 + carbs * 4 + fat * 9;
   return energy ? [protein * 4 / energy * 100, carbs * 4 / energy * 100, fat * 9 / energy * 100] : [0, 0, 0];

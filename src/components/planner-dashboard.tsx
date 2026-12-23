@@ -1,24 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentType, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { dayNames, effectiveGoal, emptyPlanner, goalProgress, groupMeals, macroShares, mealGroupKey, setGoalMode, slots, totals, updateDayGoal, type Meal, type MealCopyTarget, type MealRef, type PlannerData, type Slot } from "@/lib/planner";
+import Image from "next/image";
+import { dayNames, effectiveGoal, goalProgress, groupMeals, knownIngredients, macroShares, mealGroupKey, plural, setGoalMode, slots, totals, updateDayGoal, type Ingredient, type Meal, type MealCopyTarget, type MealRef, type PlannerData, type Slot } from "@/lib/planner";
 import { startDaysAutoScroll } from "@/lib/drag-scroll";
 import { startMealPointerDrag } from "@/lib/meal-pointer-drag";
+import { AddMealDialog } from "./meal-dialogs";
 import { WeightTracker } from "./weight-tracker";
 
 type Location = number | "bench";
-type Editing = { location: Location; meal?: Meal; allCopies?: boolean; copies?: MealCopyTarget[] };
+type Editing = { location: Location; meal?: Meal; slot?: Slot; allCopies?: boolean; copies?: MealCopyTarget[] };
 type Props = {
-  MealForm: ComponentType<{ meal?: Meal; onCancel: () => void; onSave: (meal: Meal, allCopies?: boolean) => string | void; inline?: boolean; copiesCount?: number; defaultAllCopies?: boolean }>;
-  data: PlannerData; email: string; status: string; blocked: boolean; recovery: PlannerData | null;
+  MealForm: ComponentType<{ meal?: Meal; onCancel: () => void; onSave: (meal: Meal, allCopies?: boolean) => string | void; inline?: boolean; copiesCount?: number; defaultAllCopies?: boolean; initialSlot?: Slot; submitLabel?: string; knownIngredients?: readonly Ingredient[] }>;
+  data: PlannerData; email: string; status: string; blocked: boolean; conflict: boolean; recovery: PlannerData | null;
   pendingMeals: ReadonlyMap<string, number>;
-  selectedDay: number; editing: Editing | null;
+  selectedDay: number; editing: Editing | null; undoMessage: string | null;
   onChange: (data: PlannerData) => void;
   onSelectDay: (day: number) => void; onEdit: (editing: Editing | null) => void;
   onMove: (meal: MealRef, target: Location, slot?: Slot, before?: string) => void;
+  onPlace: (source: MealRef, day: number, slot: Slot) => void;
   onRemove: (location: Location, id: string) => void; onDuplicate: (location: Location, meal: Meal) => void;
   onSaveMeal: (location: Location, meal: Meal, original?: Meal, copies?: readonly MealCopyTarget[]) => string | void;
   onToggleFavorite: (meals: readonly MealRef[], favorite: boolean) => void;
+  onUndo: () => void; onReset: () => void;
   onRetry: () => void; onRecover: () => void; onDiscard: () => void;
   onImport: (file: File) => void; onExport: () => void; onLogout: () => void;
 };
@@ -77,6 +81,7 @@ export function Dashboard(p: Props) {
   const { data } = p;
   const { MealForm } = p;
   const [view, setView] = useState<"planner" | "meals">("planner");
+  const [adding, setAdding] = useState<{ day: number; slot: Slot } | null>(null);
   const [hover, setHover] = useState("");
   const [mealSearch, setMealSearch] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -249,7 +254,7 @@ export function Dashboard(p: Props) {
       }
     }}>
     <header className="header">
-      <div className="brand"><div className="brand-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12" /></svg></div>
+      <div className="brand"><Image src="/macrolytics-logo.png" alt="" width={38} height={38} className="brand-icon" />
         <div><h1>Macrolytics</h1><p>Tydzień {formatDate(monday)} – {formatDate(sunday)} {sunday.getFullYear()}</p></div></div>
       <nav className="tabs" aria-label="Widok aplikacji"><button aria-pressed={view === "planner"} onClick={() => setView("planner")}>Planer</button><button aria-pressed={view === "meals"} onClick={() => setView("meals")}>Posiłki</button></nav>
       <button className="theme-button" onClick={() => p.onChange({ ...data, theme: data.theme === "light" ? "dark" : "light" })} aria-label="Przełącz motyw jasny i ciemny"><Icon name={data.theme === "light" ? "sun" : "moon"} />{data.theme === "light" ? "Jasny" : "Ciemny"}</button>
@@ -257,11 +262,12 @@ export function Dashboard(p: Props) {
         data-drop-zone="trash" aria-label="Kosz na posiłki — przeciągnij posiłek tutaj" title="Przeciągnij posiłek tutaj, aby go usunąć">
         <Icon name="trash" /><span>Kosz</span>
       </div>
-      <details className="account-menu"><summary aria-label="Konto i dane"><Icon name="menu" /></summary><div><span>{p.email}</span><span role="status">{p.status}</span><button onClick={p.onExport}>Eksport danych</button><label className="button">Import danych<input type="file" accept=".json,application/json" hidden onChange={e => { if (e.target.files?.[0]) p.onImport(e.target.files[0]); e.target.value = ""; }} /></label><button onClick={() => { if (window.confirm("Usunąć wszystkie pozycje i wyzerować planer? Historia i cel wagi zostaną zachowane.")) p.onChange({ ...emptyPlanner(), theme: data.theme, weightHistory: data.weightHistory, weightGoal: data.weightGoal }); }}>Reset planera</button><button onClick={p.onLogout}>Wyloguj</button></div></details>
+      <details className="account-menu"><summary aria-label="Konto i dane"><Icon name="menu" /></summary><div><span>{p.email}</span><span role="status">{p.status}</span><button onClick={p.onExport}>Eksport danych</button><label className="button">Import danych<input type="file" accept=".json,application/json" hidden onChange={e => { if (e.target.files?.[0]) p.onImport(e.target.files[0]); e.target.value = ""; }} /></label><button onClick={p.onReset}>Reset planera</button><button onClick={p.onLogout}>Wyloguj</button></div></details>
     </header>
     <div className="legend"><span><b className="protein">B</b> białko (g)</span><span><b className="carbs">W</b> węglowodany (g)</span><span><b className="fat">T</b> tłuszcze (g)</span><span>Trzymając posiłek, przewijaj dni kółkiem myszy lub przy krawędzi listy.</span></div>
     <div className="sync-notices">
-      {(p.blocked || !["Zapisano w chmurze", "Zapisywanie…", "Oczekiwanie na zapis…", "Ponawianie zapisu…", "Znaleziono niezapisaną kopię lokalną."].includes(p.status)) && <div className="notice" role="status">{p.status}{p.blocked && <button onClick={p.onRetry}>Ponów zapis</button>}</div>}
+      {p.undoMessage && <div className="notice" role="status">{p.undoMessage}<button onClick={p.onUndo}>Cofnij</button></div>}
+      {(p.blocked || !["Zapisano w chmurze", "Zapisywanie…", "Oczekiwanie na zapis…", "Ponawianie zapisu…", "Znaleziono niezapisaną kopię lokalną."].includes(p.status)) && <div className="notice" role="status">{p.status}{p.conflict ? <button onClick={() => window.location.reload()}>Odśwież stronę</button> : p.blocked && <button onClick={p.onRetry}>Ponów zapis</button>}</div>}
       {p.recovery && <div className="notice">Znaleziono niezapisaną lokalną kopię. Przywrócenie zastąpi aktualny stan z chmury. <button onClick={p.onRecover}>Przywróć kopię</button><button onClick={p.onDiscard}>Odrzuć</button></div>}
     </div>
     {view === "planner" ? <div className="workspace">
@@ -273,10 +279,12 @@ export function Dashboard(p: Props) {
           <div className="slots">{slots.map(slot => {
             const meals = day.meals.filter(meal => meal.slot === slot.key);
             const key = `${index}:${slot.key}`;
+            const addLabel = `Dodaj posiłek: ${dayNames[index]}, ${slot.label}`;
             return <div key={slot.key} data-drop-zone={index} data-drop-slot={slot.key} className={`slot ${hover === key ? "hovered" : ""}`}>
               <div className="slot-heading"><span>{slot.label}</span><span>{meals.length > 0 && `${fmt(totals(meals).calories)} kcal`}</span></div>
               {meals.map(meal => <div key={meal.id} data-drop-before={meal.id}>{chip(meal, index)}</div>)}
-              {!meals.length && <div className="slot-empty">Upuść tutaj</div>}
+              {meals.length > 0 && <button className="icon-btn slot-add" aria-label={addLabel} title="Dodaj posiłek" onClick={() => setAdding({ day: index, slot: slot.key })}><Icon name="plus" /></button>}
+              {!meals.length && <button className="slot-empty" aria-label={addLabel} onClick={() => setAdding({ day: index, slot: slot.key })}><Icon name="plus" /> Dodaj</button>}
             </div>;
           })}</div>
         </section>)}
@@ -327,14 +335,14 @@ export function Dashboard(p: Props) {
           <p>Posiłki tutaj nie są jeszcze przypisane do dnia i nie liczą się do podsumowań.</p>
           <div className="bench-grid">{data.bench.map(meal => <div key={meal.id} data-drop-before={meal.id}>{chip(meal, "bench")}</div>)}</div>
           {!data.bench.length && <div className="empty-bench">{data.days.every(day => day.meals.length === 0)
-            ? <><strong>Zacznij od pierwszego posiłku</strong><span>Utwórz posiłek, a potem przeciągnij go do wybranego dnia i pory.</span><button className="primary" onClick={() => setView("meals")}>Utwórz pierwszy posiłek</button></>
+            ? <><strong>Zacznij od pierwszego posiłku</strong><span>Utwórz posiłek, a potem przeciągnij go do wybranego dnia i pory albo kliknij „Dodaj” przy dniu.</span><button className="primary" onClick={() => setView("meals")}>Utwórz pierwszy posiłek</button></>
             : <span>Brak posiłków do rozplanowania. Przeciągnij tu posiłek z dnia, aby go odłożyć.</span>}</div>}
         </section>
         <WeightTracker history={data.weightHistory} goal={data.weightGoal} onChange={weightHistory => p.onChange({ ...data, weightHistory })} onGoalChange={weightGoal => p.onChange({ ...data, weightGoal })} />
       </div>
     </div> : <div className="meals-view">
-      <MealForm key={formKey} inline onCancel={() => setView("planner")} onSave={meal => { const error = p.onSaveMeal("bench", meal); if (error) return error; setFormKey(key => key + 1); }} />
-      <section className="panel all-meals"><div className="panel-title"><h2>Wszystkie posiłki</h2><span>{visibleMealGroups.length === mealGroups.length ? mealGroups.length : `${visibleMealGroups.length} z ${mealGroups.length}`} pozycji · nowe trafiają do rozplanowania</span></div>
+      <MealForm key={formKey} inline knownIngredients={knownIngredients(data)} onCancel={() => setView("planner")} onSave={meal => { const error = p.onSaveMeal("bench", meal); if (error) return error; setFormKey(key => key + 1); }} />
+      <section className="panel all-meals"><div className="panel-title"><h2>Wszystkie posiłki</h2><span>{visibleMealGroups.length === mealGroups.length ? mealGroups.length : `${visibleMealGroups.length} z ${mealGroups.length}`} {plural(mealGroups.length, "pozycja", "pozycje", "pozycji")} · nowe trafiają do rozplanowania</span></div>
         <div className="meal-search-controls">
           <label className="meal-search">Szukaj po nazwie, notatce lub składniku<input type="search" value={mealSearch} onChange={event => setMealSearch(event.target.value)} placeholder="np. kurczak" /></label>
           <label className="favorite-filter"><input type="checkbox" checked={favoritesOnly} onChange={event => setFavoritesOnly(event.target.checked)} /> Tylko ulubione</label>
@@ -348,7 +356,7 @@ export function Dashboard(p: Props) {
           const actions = (entry: typeof group[number], label: string) => <><button className="icon-btn" aria-label={`Edytuj ${meal.name}: ${label}`} title="Edytuj" onClick={() => p.onEdit(entry)}><Icon name="edit" /></button> <button className="icon-btn" aria-label={`Usuń ${meal.name}: ${label}`} title="Usuń" onClick={() => p.onRemove(entry.location, entry.meal.id)}><Icon name="trash" /></button></>;
           return <tr key={mealGroupKey(meal)}>
             <td><div className="meal-table-name"><button type="button" className={`favorite-toggle${favorite ? " is-favorite" : ""}`} aria-label={`${favorite ? "Usuń" : "Dodaj"} ${meal.name} ${favorite ? "z" : "do"} ulubionych`} aria-pressed={favorite} title={favorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"} onClick={() => p.onToggleFavorite(favoriteTargets, !favorite)}><Icon name="star" /></button><div className="meal-name-row">{meal.name}{mealIndicator(pendingMeal)}</div></div></td><td>{slotName(meal.slot)}</td><td className="calories">{fmt(meal.calories)}</td><td className="protein">{fmt(meal.protein)}</td><td className="carbs">{fmt(meal.carbs)}</td><td className="fat">{fmt(meal.fat)}</td>
-            <td>{group.length === 1 ? locationName(location) : <details className="meal-copies"><summary>{group.length} kopii</summary><ul>{group.map((entry, index) => {
+            <td>{group.length === 1 ? locationName(location) : <details className="meal-copies"><summary>{group.length} {plural(group.length, "kopia", "kopie", "kopii")}</summary><ul>{group.map((entry, index) => {
               const label = `${locationName(entry.location)} · ${index + 1}`;
               return <li key={`${entry.location}:${entry.meal.id}`}><div><b>{label}</b>{entry.meal.note && <small>{entry.meal.note}</small>}{!!entry.meal.ingredients?.length && <small>Składniki: {entry.meal.ingredients.map(item => item.name).join(", ")}</small>}</div><span>{actions(entry, label)}</span></li>;
             })}</ul></details>}</td><td>{group.length === 1 ? actions(group[0], locationName(location)) : <><button className="edit-all-copies" onClick={() => p.onEdit({ location, meal, allCopies: true })}>Edytuj wszystkie ({group.length})</button><span className="copies-hint">Pojedynczo: rozwiń kopie</span></>}</td>
@@ -357,9 +365,14 @@ export function Dashboard(p: Props) {
       </section>
     </div>}
     {dragVisual && <div ref={dragGhost} className="meal-drag-preview" style={{ left: dragVisual.x, top: dragVisual.y }} aria-hidden="true">{dragVisual.name}</div>}
-    {p.editing && <MealForm meal={p.editing.meal} copiesCount={p.editing.copies?.length ?? 1} defaultAllCopies={p.editing.allCopies} onCancel={() => p.onEdit(null)} onSave={(meal, allCopies) => {
-      if (allCopies && (!p.editing?.copies || p.editing.copies.length < 2)) return "Grupa kopii zmieniła się. Zamknij formularz i wybierz posiłek ponownie.";
-      return p.onSaveMeal(p.editing!.location, meal, p.editing!.meal, allCopies ? p.editing?.copies : undefined);
-    }} />}
+    {adding && <AddMealDialog data={data} day={adding.day} slot={adding.slot} onClose={() => setAdding(null)}
+      onPick={source => { p.onPlace(source, adding.day, adding.slot); setAdding(null); }}
+      onNew={() => { p.onEdit({ location: adding.day, slot: adding.slot }); setAdding(null); }} />}
+    {p.editing && <MealForm meal={p.editing.meal} initialSlot={p.editing.slot} knownIngredients={knownIngredients(data)}
+      submitLabel={typeof p.editing.location === "number" ? `Dodaj: ${dayNames[p.editing.location]}` : undefined}
+      copiesCount={p.editing.copies?.length ?? 1} defaultAllCopies={p.editing.allCopies} onCancel={() => p.onEdit(null)} onSave={(meal, allCopies) => {
+        if (allCopies && (!p.editing?.copies || p.editing.copies.length < 2)) return "Grupa kopii zmieniła się. Zamknij formularz i wybierz posiłek ponownie.";
+        return p.onSaveMeal(p.editing!.location, meal, p.editing!.meal, allCopies ? p.editing?.copies : undefined);
+      }} />}
   </main>;
 }

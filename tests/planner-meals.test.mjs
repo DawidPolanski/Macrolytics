@@ -1,10 +1,37 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { convertLegacyIngredient, emptyPlanner, formatIngredientValue, groupMeals, ingredientFromDraft, ingredientSchema, mealSchema, plannerSchema, plannerUpdateSchema, prepareIngredientDraft, totals, updateMealCopies } from "../src/lib/planner.ts";
+import { convertLegacyIngredient, emptyPlanner, formatIngredientValue, groupMeals, ingredientFromDraft, ingredientSchema, knownIngredients, mealSchema, placeMeal, plannerSchema, plannerUpdateSchema, plural, prepareIngredientDraft, totals, updateMealCopies } from "../src/lib/planner.ts";
 
 const meal = (overrides = {}) => mealSchema.parse({
   id: "one", name: "Przykładowy posiłek", note: "", slot: "breakfast",
   calories: 300, protein: 20, carbs: 30, fat: 10, ...overrides,
+});
+
+test("placing a bench meal moves it, while a planned meal is copied", () => {
+  const planner = emptyPlanner();
+  planner.bench = [meal()];
+  const moved = placeMeal(planner, { location: "bench", id: "one" }, 2, "dinner", "new");
+  assert.deepEqual(moved.bench, []);
+  assert.deepEqual(moved.days[2].meals.map(item => [item.id, item.slot]), [["one", "dinner"]]);
+  const copied = placeMeal(moved, { location: 2, id: "one" }, 4, "lunch", "new");
+  assert.equal(copied.days[2].meals.length, 1);
+  assert.deepEqual(copied.days[4].meals.map(item => [item.id, item.slot]), [["new", "lunch"]]);
+  assert.equal(placeMeal(planner, { location: "bench", id: "missing" }, 0, "lunch", "new"), null);
+  planner.days[0].meals = Array.from({ length: 200 }, (_, i) => meal({ id: `full${i}` }));
+  assert.equal(placeMeal(planner, { location: "bench", id: "one" }, 0, "lunch", "new"), null);
+});
+
+test("remembered ingredients are unique by name and need per-100 g values", () => {
+  const rice = { name: "Ryż", grams: 100, per100: { protein: 7, carbs: 78, fat: 1, calories: 349 }, protein: 7, carbs: 78, fat: 1, calories: 349 };
+  const planner = emptyPlanner();
+  planner.bench = [meal({ ingredients: [rice, { name: "Stary", protein: 1, carbs: 1, fat: 1, calories: 17 }] })];
+  planner.days[0].meals = [meal({ id: "two", ingredients: [{ ...rice, name: "ryż" }] })];
+  assert.deepEqual(knownIngredients(planner).map(item => item.name), ["ryż"]);
+});
+
+test("Polish plural forms", () => {
+  const forms = [1, 2, 5, 12, 22].map(count => plural(count, "pozycja", "pozycje", "pozycji"));
+  assert.deepEqual(forms, ["pozycja", "pozycje", "pozycji", "pozycji", "pozycje"]);
 });
 
 test("legacy meals default to not favorite and favorite state persists", () => {

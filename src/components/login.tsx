@@ -43,22 +43,45 @@ function PasswordToggle({ visible, onClick }: { visible: boolean; onClick: () =>
   );
 }
 
+type Mode = "signin" | "signup" | "forgot" | "reset";
+const headings: Record<Mode, { eyebrow: string; title: string; text: string; submit: string }> = {
+  signin: { eyebrow: "TWOJA PRZESTRZEŃ", title: "Witaj ponownie", text: "Zaloguj się, aby wrócić do swojego planu.", submit: "Zaloguj się" },
+  signup: { eyebrow: "DOŁĄCZ DO MACROLYTICS", title: "Zacznij planować", text: "Utwórz konto i miej swój plan zawsze pod ręką.", submit: "Utwórz konto" },
+  forgot: { eyebrow: "RESET HASŁA", title: "Nie pamiętasz hasła?", text: "Podaj e-mail, a wyślemy Ci kod do ustawienia nowego.", submit: "Wyślij kod" },
+  reset: { eyebrow: "RESET HASŁA", title: "Ustaw nowe hasło", text: "Jeśli konto istnieje, kod jest już w Twojej skrzynce.", submit: "Zmień hasło" },
+};
+
 export function Login() {
-  const [signup, setSignup] = useState(false);
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const signup = mode === "signup";
+  const heading = headings[mode];
 
   async function submit(form: FormData) {
     setBusy(true);
     setError("");
 
     try {
-      const email = String(form.get("email"));
-      const password = String(form.get("password"));
+      const address = String(form.get("email") ?? email);
+      const password = String(form.get("password") ?? "");
+      setEmail(address);
+
+      if (mode === "forgot") {
+        const sent = await client.emailOtp.sendVerificationOtp({ email: address, type: "forget-password" });
+        if (sent.error) setError(sent.error.message || "Nie udało się wysłać kodu.");
+        else setMode("reset");
+        return;
+      }
+      if (mode === "reset") {
+        const changed = await client.emailOtp.resetPassword({ email: address, otp: String(form.get("code")).trim(), password });
+        if (changed.error) { setError(changed.error.message || "Nie udało się zmienić hasła. Sprawdź kod."); return; }
+      }
       const result = signup
-        ? await client.signUp.email({ email, password, name: String(form.get("name")) })
-        : await client.signIn.email({ email, password });
+        ? await client.signUp.email({ email: address, password, name: String(form.get("name")) })
+        : await client.signIn.email({ email: address, password });
 
       if (result.error) {
         setError(result.error.message || "Nie udało się zalogować.");
@@ -74,8 +97,8 @@ export function Login() {
     }
   }
 
-  function toggleMode() {
-    setSignup(!signup);
+  function switchMode(next: Mode) {
+    setMode(next);
     setError("");
     setShowPassword(false);
   }
@@ -90,28 +113,15 @@ export function Login() {
             <h2>Jedz świadomie.<br /><span>Trenuj po swojemu.</span></h2>
             <p>Planuj posiłki, śledź makroskładniki i realizuj cele na własnych zasadach.</p>
           </div>
-          <div className={styles.preview} aria-hidden="true">
-            <div className={styles.previewHeader}>
-              <span>TWÓJ PLAN</span><span className={styles.previewBadge}>TEN TYDZIEŃ</span>
-            </div>
-            <div className={styles.previewSummary}>
-              <span>Dzisiejszy cel</span><strong>2 150 <small>kcal</small></strong>
-            </div>
-            <div className={styles.macroRows}>
-              <div className={styles.macroRow}><span>Białko</span><i><b className={styles.proteinBar} /></i><strong>128 g</strong></div>
-              <div className={styles.macroRow}><span>Węglowodany</span><i><b className={styles.carbsBar} /></i><strong>214 g</strong></div>
-              <div className={styles.macroRow}><span>Tłuszcze</span><i><b className={styles.fatBar} /></i><strong>62 g</strong></div>
-            </div>
-          </div>
           <p className={styles.tagline}>Dobre nawyki, tydzień po tygodniu.</p>
         </section>
 
         <section className={styles.panel} aria-labelledby="auth-heading">
           <div className={styles.mobileBrand}><Brand /></div>
           <div className={styles.panelHeading}>
-            <span className={styles.panelEyebrow}>{signup ? "DOŁĄCZ DO MACROLYTICS" : "TWOJA PRZESTRZEŃ"}</span>
-            <h1 id="auth-heading">{signup ? "Zacznij planować" : "Witaj ponownie"}</h1>
-            <p>{signup ? "Utwórz konto i miej swój plan zawsze pod ręką." : "Zaloguj się, aby wrócić do swojego planu."}</p>
+            <span className={styles.panelEyebrow}>{heading.eyebrow}</span>
+            <h1 id="auth-heading">{heading.title}</h1>
+            <p>{heading.text}</p>
           </div>
 
           <form action={submit} className={styles.form}>
@@ -130,7 +140,7 @@ export function Login() {
               </div>
             )}
 
-            <div className={styles.field}>
+            {mode !== "reset" && <div className={styles.field}>
               <label htmlFor="auth-email">Adres e-mail</label>
               <div className={styles.inputWrap}>
                 <svg className={styles.fieldIcon} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -143,49 +153,59 @@ export function Login() {
                   name="email"
                   type="email"
                   required
+                  defaultValue={email}
                   autoComplete="email"
                   autoCapitalize="none"
                   spellCheck={false}
                   placeholder="adres@email.pl"
                 />
               </div>
-            </div>
+            </div>}
 
-            <div className={styles.field}>
-              <label htmlFor="auth-password">Hasło</label>
+            {mode === "reset" && <div className={styles.field}>
+              <label htmlFor="auth-code">Kod z e-maila</label>
+              <input className={styles.input} id="auth-code" name="code" required inputMode="numeric" autoComplete="one-time-code" />
+            </div>}
+
+            {mode !== "forgot" && <div className={styles.field}>
+              <label htmlFor="auth-password">{mode === "reset" ? "Nowe hasło" : "Hasło"}</label>
               <div className={styles.inputWrap}>
                 <svg className={styles.fieldIcon} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="4" y="10" width="16" height="11" rx="2.5" />
                   <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
                 </svg>
                 <input
+                  key={mode}
                   className={`${styles.input} ${styles.passwordInput}`}
                   id="auth-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
                   minLength={8}
                   required
-                  autoComplete={signup ? "new-password" : "current-password"}
-                  placeholder={signup ? "Minimum 8 znaków" : "Wpisz swoje hasło"}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  placeholder={mode === "signin" ? "Wpisz swoje hasło" : "Minimum 8 znaków"}
                 />
                 <PasswordToggle visible={showPassword} onClick={() => setShowPassword(!showPassword)} />
               </div>
               {signup && <span className={styles.hint}>Użyj co najmniej 8 znaków.</span>}
-            </div>
+            </div>}
 
             {error && <p className={styles.error} role="alert" aria-live="polite">{error}</p>}
 
             <button className={styles.submit} type="submit" disabled={busy}>
               {busy && <span className={styles.spinner} aria-hidden="true" />}
-              {busy ? "Chwilka…" : signup ? "Utwórz konto" : "Zaloguj się"}
+              {busy ? "Chwilka…" : heading.submit}
               {!busy && <span aria-hidden="true">→</span>}
             </button>
           </form>
 
+          {mode === "signin" && <p className={styles.modeSwitch}>
+            <button type="button" onClick={() => switchMode("forgot")} disabled={busy}>Nie pamiętam hasła</button>
+          </p>}
           <p className={styles.modeSwitch}>
-            {signup ? "Masz już konto?" : "Nie masz jeszcze konta?"}
-            <button type="button" onClick={toggleMode} disabled={busy}>
-              {signup ? "Zaloguj się" : "Utwórz konto"}
+            {mode === "signin" ? "Nie masz jeszcze konta?" : signup ? "Masz już konto?" : ""}
+            <button type="button" onClick={() => switchMode(mode === "signin" ? "signup" : "signin")} disabled={busy}>
+              {mode === "signin" ? "Utwórz konto" : signup ? "Zaloguj się" : "Wróć do logowania"}
             </button>
           </p>
           <p className={styles.privacyNote}>Twoje dane są przypisane do Twojego konta.</p>

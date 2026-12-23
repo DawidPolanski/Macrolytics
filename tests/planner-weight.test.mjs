@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { emptyPlanner, plannerSchema, plannerUpdateSchema } from "../src/lib/planner.ts";
-import { weightChartScale } from "../src/lib/weight-chart.ts";
+import { weightChartScale, weightGoalStatus } from "../src/lib/weight-chart.ts";
 
 test("existing planner data gains an empty weight history", () => {
   const { weightHistory, weightGoal, ...oldData } = emptyPlanner();
@@ -64,4 +64,10 @@ test("weight chart scale includes the goal and gives a single measurement useful
 
 test("weight chart scale is absent when there are no measurements to plot", () => {
   assert.equal(weightChartScale([]), null);
+});
+
+test("weight goal status follows the direction from the latest measurement", () => {
+  assert.equal(weightGoalStatus(80, 75), "Do zrzucenia 5 kg");
+  assert.equal(weightGoalStatus(70, 75.5), "Do przybrania 5,5 kg");
+  assert.equal(weightGoalStatus(75.001, 75), "Cel osiągnięty");
 });

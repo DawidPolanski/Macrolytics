@@ -1,17 +1,19 @@
 "use client";
 
 import { createAuthClient } from "@neondatabase/auth/next";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { formatIngredientValue, groupMeals, ingredientFromDraft, ingredientSchema, mealSchema, plannerSchema, prepareIngredientDraft, slots, totals, updateMealCopies, type IngredientDraft, type Meal, type MealCopyTarget, type MealRef, type PlannerData, type Slot } from "@/lib/planner";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { emptyPlanner, formatIngredientValue, groupMeals, ingredientFromDraft, ingredientSchema, mealSchema, placeMeal, plannerSchema, prepareIngredientDraft, slots, totals, updateMealCopies, type Ingredient, type IngredientDraft, type Meal, type MealCopyTarget, type MealRef, type PlannerData, type Slot } from "@/lib/planner";
 import { clearSavedMeals, markMealsPending } from "@/lib/pending-meals";
 import { Dashboard } from "./planner-dashboard";
 
 const client = createAuthClient();
 type Location = number | "bench";
-type Editing = { location: Location; meal?: Meal; allCopies?: boolean; copies?: MealCopyTarget[] };
+type Editing = { location: Location; meal?: Meal; slot?: Slot; allCopies?: boolean; copies?: MealCopyTarget[] };
 
 export function Planner({ userId, email }: { userId: string; email: string }) {
   const [data, setData] = useState<PlannerData | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [undo, setUndo] = useState<{ message: string; snapshot: PlannerData } | null>(null);
   const [selectedDay, setSelectedDay] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [status, setStatus] = useState("Wczytywanie danych…");
@@ -66,7 +68,7 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
       });
       const result = await response.json();
       if (!response.ok) {
-        if (response.status === 409) setBlocked(true);
+        if (response.status === 409) { setBlocked(true); setConflict(true); }
         throw new Error(result.error);
       }
       revision.current = result.revision;
@@ -88,7 +90,15 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
     return () => clearTimeout(timer);
   }, [data, status, save, blocked, recovery]);
 
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 8000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
   function change(next: PlannerData, mealIds: readonly string[] = []) {
+    // Any newer edit makes the undo snapshot stale.
+    setUndo(null);
     const normalized = next.ingredientFormatVersion && next.dailyGoals && next.goalTemplates && next.goalModes && next.weightGoal !== undefined
       && next.bench.every(meal => meal.ingredients && typeof meal.favorite === "boolean")
       && next.days.every(day => day.meals.every(meal => meal.ingredients && typeof meal.favorite === "boolean"))
@@ -128,8 +138,25 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
     if (!current) return;
     const next = structuredClone(current);
     const meals = location === "bench" ? next.bench : next.days[location].meals;
+    const removed = meals.find(m => m.id === id);
+    if (!removed) return;
     replaceList(next, location, meals.filter(m => m.id !== id));
     change(next);
+    setUndo({ message: `Usunięto: ${removed.name}`, snapshot: current });
+  }
+  function reset() {
+    const current = latest.current;
+    if (!current || !window.confirm("Usunąć wszystkie posiłki i przywrócić domyślne cele? Historia i cel wagi zostaną zachowane.")) return;
+    change({ ...emptyPlanner(), theme: current.theme, weightHistory: current.weightHistory, weightGoal: current.weightGoal });
+    setUndo({ message: "Planer wyzerowany", snapshot: current });
+  }
+  function place(source: MealRef, day: number, slot: Slot) {
+    const current = latest.current;
+    if (!current) return;
+    const id = crypto.randomUUID();
+    const next = placeMeal(current, source, day, slot, id);
+    if (!next) { setStatus("Nie można dodać posiłku do tego dnia."); return; }
+    change(next, [source.location === "bench" ? source.id : id]);
   }
   function duplicate(location: Location, meal: Meal) {
     if (!data) return;
@@ -157,6 +184,7 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
       setEditing(null);
       return;
     }
+    if (!original && list(location).length >= 200) return "Nie można dodać posiłku: osiągnięto limit 200 pozycji.";
     const next = structuredClone(data);
     replaceList(next, location, original ? list(location).map(m => m.id === original.id ? meal : m) : [...list(location), meal]);
     change(next, [meal.id]); setEditing(null);
@@ -194,10 +222,11 @@ export function Planner({ userId, email }: { userId: string; email: string }) {
     else window.location.reload();
   }
   if (!data) return <main className="setup"><h1>Macrolytics</h1><p role="status">{status}</p></main>;
-  return <Dashboard MealForm={MealForm} data={data} email={email} status={status} blocked={blocked} recovery={recovery} selectedDay={selectedDay} pendingMeals={pendingMeals}
-    editing={editing}
+  return <Dashboard MealForm={MealForm} data={data} email={email} status={status} blocked={blocked} conflict={conflict} recovery={recovery} selectedDay={selectedDay} pendingMeals={pendingMeals}
+    editing={editing} undoMessage={undo?.message ?? null}
     onChange={change} onSelectDay={setSelectedDay} onEdit={openEditing}
-    onMove={move} onRemove={remove} onDuplicate={duplicate} onSaveMeal={saveMeal} onToggleFavorite={setFavorite}
+    onMove={move} onPlace={place} onRemove={remove} onDuplicate={duplicate} onSaveMeal={saveMeal} onToggleFavorite={setFavorite}
+    onUndo={() => { if (undo) change(undo.snapshot); }} onReset={reset}
     onRetry={() => { setBlocked(false); setStatus("Ponawianie zapisu…"); }}
     onRecover={() => { if (recovery && window.confirm("Zastąpić dane z chmury lokalną kopią?")) { setRecovery(null); change(recovery); } }}
     onDiscard={() => { if (window.confirm("Odrzucić lokalną kopię?")) { localStorage.removeItem(backupKey); setRecovery(null); setStatus("Zapisano w chmurze"); } }}
@@ -218,10 +247,10 @@ function IngredientValueInput({ value, onChange, required = false }: { value: st
     onBlur={() => setEditing(false)} />;
 }
 
-export function MealForm({ meal, onCancel, onSave, inline = false, copiesCount = 1, defaultAllCopies = false }: { meal?: Meal; onCancel: () => void; onSave: (meal: Meal, allCopies?: boolean) => string | void; inline?: boolean; copiesCount?: number; defaultAllCopies?: boolean }) {
+export function MealForm({ meal, onCancel, onSave, inline = false, copiesCount = 1, defaultAllCopies = false, initialSlot, submitLabel, knownIngredients = [] }: { meal?: Meal; onCancel: () => void; onSave: (meal: Meal, allCopies?: boolean) => string | void; inline?: boolean; copiesCount?: number; defaultAllCopies?: boolean; initialSlot?: Slot; submitLabel?: string; knownIngredients?: readonly Ingredient[] }) {
   const [error, setError] = useState("");
   const [allCopies, setAllCopies] = useState(defaultAllCopies);
-  const [slot, setSlot] = useState<Slot>(meal?.slot ?? "breakfast");
+  const [slot, setSlot] = useState<Slot>(meal?.slot ?? initialSlot ?? "breakfast");
   const [macros, setMacros] = useState({ protein: meal?.protein ?? 0, carbs: meal?.carbs ?? 0, fat: meal?.fat ?? 0 });
   const [useIngredients, setUseIngredients] = useState(!!meal?.ingredients?.length);
   const [ingredients, setIngredients] = useState<IngredientDraft[]>(() => meal?.ingredients?.length ? meal.ingredients.map(item => {
@@ -229,10 +258,18 @@ export function MealForm({ meal, onCancel, onSave, inline = false, copiesCount =
     return { name: item.name, protein: String(values.protein), carbs: String(values.carbs), fat: String(values.fat), calories: String(values.calories), grams: item.grams === undefined ? "" : String(item.grams), legacy: !item.per100 };
   }) : [emptyIngredient()]);
   const ingredientValues = ingredients.map(ingredientFromDraft);
+  const ingredientListId = useId();
   const ingredientTotals = totals(ingredientValues);
 
   function changeIngredient(index: number, field: "name" | "protein" | "carbs" | "fat" | "calories" | "grams", value: string) {
-    setIngredients(current => current.map((item, i) => i === index ? { ...item, [field]: value } : item));
+    // Picking a remembered name fills its per-100 g values, but never overwrites typed ones.
+    const known = field === "name" ? knownIngredients.find(item => item.name.toLocaleLowerCase("pl-PL") === value.trim().toLocaleLowerCase("pl-PL")) : undefined;
+    setIngredients(current => current.map((item, i) => {
+      if (i !== index) return item;
+      const next = { ...item, [field]: value };
+      if (!known?.per100 || item.legacy || [item.protein, item.carbs, item.fat, item.calories].some(entry => entry !== "")) return next;
+      return { ...next, protein: String(known.per100.protein), carbs: String(known.per100.carbs), fat: String(known.per100.fat), calories: String(known.per100.calories) };
+    }));
   }
 
   function convertIngredient(index: number) {
@@ -278,9 +315,10 @@ export function MealForm({ meal, onCancel, onSave, inline = false, copiesCount =
       </div>
       {useIngredients && <div className="ingredients">
         <p>Podaj gramaturę porcji i poprawne wartości na 100 g. Zmiana gramatury przelicza porcję z tych wartości. Puste kalorie lub 0 są liczone z makro na 100 g. Wartości w polach są wyświetlane z zaokrągleniem, ale obliczenia zachowują pełną dokładność.</p>
+        <datalist id={ingredientListId}>{knownIngredients.map(item => <option key={item.name} value={item.name} />)}</datalist>
         {ingredients.map((item, index) => <fieldset className="ingredient" key={index}>
           <legend>Składnik {index + 1}</legend>
-          <label>Nazwa<input required maxLength={120} value={item.name} onChange={e => changeIngredient(index, "name", e.target.value)} placeholder="np. ryż" /></label>
+          <label>Nazwa<input required maxLength={120} list={ingredientListId} value={item.name} onChange={e => changeIngredient(index, "name", e.target.value)} placeholder="np. ryż" /></label>
           {item.legacy && <p>Nie zapisano gramatury wcześniejszej porcji ani wartości na 100 g. Podaj wagę wcześniejszej porcji (nie nową wagę), aby je obliczyć. Potem możesz zmienić gramaturę porcji.</p>}
           <label>{item.legacy ? "Gramatura wcześniejszej porcji (g)" : "Gramatura porcji (g)"}<input type="number" min="0" max="100000" step="any" required={!item.legacy} value={item.grams} onChange={e => changeIngredient(index, "grams", e.target.value)} onBlur={() => { if (item.legacy && item.grams !== "") convertIngredient(index); }} placeholder="np. 250" /></label>
           {item.legacy && <button type="button" onClick={() => { setIngredients(current => current.map((entry, i) => i === index ? { ...entry, grams: "", protein: "", carbs: "", fat: "", calories: "", legacy: false, manual100: true } : entry)); setError(""); }}>Nie znam poprzedniej wagi — wpisz wartości na 100 g</button>}
@@ -294,7 +332,7 @@ export function MealForm({ meal, onCancel, onSave, inline = false, copiesCount =
       </div>}
       {copiesCount > 1 && <div className="copy-edit-option"><label className="ingredient-toggle"><input type="checkbox" checked={allCopies} onChange={e => setAllCopies(e.target.checked)} /> Zapisz we wszystkich kopiach ({copiesCount})</label><p>Kopie mają tę samą nazwę, typ i wartości odżywcze.</p>{allCopies && <p>Wszystkie kopie otrzymają te same wartości, typ, notatkę i składniki. Pozostaną w swoich dniach lub w sekcji „Do rozplanowania”.</p>}</div>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="modal-actions">{!inline && <button type="button" onClick={onCancel}>Anuluj</button>}<button className="primary">{meal ? "Zapisz posiłek" : "Dodaj do rozplanowania"}</button></div>
+      <div className="modal-actions">{!inline && <button type="button" onClick={onCancel}>Anuluj</button>}<button className="primary">{meal ? "Zapisz posiłek" : submitLabel ?? "Dodaj do rozplanowania"}</button></div>
     </form></section>;
   return inline ? form : <div className="overlay">{form}</div>;
 }

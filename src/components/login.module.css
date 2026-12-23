@@ -128,100 +128,6 @@
   line-height: 1.75;
 }
 
-.preview {
-  position: relative;
-  z-index: 1;
-  width: min(100%, 410px);
-  padding: 18px 20px 17px;
-  border: 1px solid rgb(255 255 255 / 18%);
-  border-radius: 17px;
-  background: rgb(255 255 255 / 9%);
-  box-shadow: 0 14px 36px rgb(0 0 0 / 10%);
-  backdrop-filter: blur(8px);
-}
-
-.previewHeader,
-.previewSummary,
-.macroRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.previewHeader {
-  color: rgb(247 250 239 / 66%);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: .12em;
-}
-
-.previewBadge {
-  padding: 5px 8px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 99px;
-  color: var(--leaf);
-  font-size: 8px;
-}
-
-.previewSummary {
-  align-items: end;
-  margin: 20px 0 16px;
-}
-
-.previewSummary > span {
-  color: rgb(247 250 239 / 72%);
-  font-size: 12px;
-}
-
-.previewSummary strong {
-  font: 700 28px/1 "Barlow Condensed", sans-serif;
-}
-
-.previewSummary small {
-  color: var(--leaf);
-  font: 600 12px Inter, sans-serif;
-}
-
-.macroRows {
-  display: grid;
-  gap: 11px;
-}
-
-.macroRow {
-  gap: 10px;
-  color: rgb(247 250 239 / 76%);
-  font-size: 10px;
-}
-
-.macroRow > span {
-  flex: 0 0 88px;
-}
-
-.macroRow > strong {
-  flex: 0 0 37px;
-  color: #fff;
-  font-size: 10px;
-  text-align: right;
-}
-
-.macroRow i {
-  flex: 1;
-  height: 5px;
-  overflow: hidden;
-  border-radius: 99px;
-  background: rgb(255 255 255 / 15%);
-}
-
-.macroRow i b {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-}
-
-.proteinBar { width: 68%; background: #91c6ff; }
-.carbsBar { width: 78%; background: #ff9a8f; }
-.fatBar { width: 48%; background: #f0d563; }
-
 .tagline {
   position: relative;
   z-index: 1;
@@ -468,7 +374,6 @@
   .intro { padding: 38px; }
   .panel { padding: 42px; }
   .introCopy h2 { font-size: 48px; }
-  .macroRow > span { flex-basis: 76px; }
 }
 
 @media (max-width: 700px) {

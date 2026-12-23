@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { weightGoalSchema, weightHistorySchema, type PlannerData } from "@/lib/planner";
-import { weightChartScale } from "@/lib/weight-chart";
+import { plural, weightGoalSchema, weightHistorySchema, type PlannerData } from "@/lib/planner";
+import { weightChartScale, weightGoalStatus } from "@/lib/weight-chart";
 
 type WeightHistory = PlannerData["weightHistory"];
 type WeightGoal = PlannerData["weightGoal"];
@@ -62,8 +62,8 @@ function WeightGoalEditor({ goal, latest, today, onGoalChange }: { goal: WeightG
     </form>
     {goal && <div className="weight-goal-summary" role="status">
       <strong>Cel: {weightFormatter.format(goal.weight)} kg</strong>
-      {latest ? <span>{Math.abs(goal.weight - latest.weight) < 0.005 ? "Cel osiągnięty" : goal.weight > latest.weight ? `Brakuje ${weightFormatter.format(goal.weight - latest.weight)} kg do celu` : `Cel przekroczony o ${weightFormatter.format(latest.weight - goal.weight)} kg`}</span> : <span>Zapisz pierwszy pomiar, aby śledzić postęp.</span>}
-      {goal.targetDate && <span>{daysToTarget !== null && daysToTarget < 0 ? `Termin minął ${Math.abs(daysToTarget)} dni temu` : `Termin: ${displayDate(goal.targetDate)}${daysToTarget === 0 ? " · dziś" : daysToTarget !== null ? ` · ${daysToTarget} dni` : ""}`}</span>}
+      {latest ? <span>{weightGoalStatus(latest.weight, goal.weight)}</span> : <span>Zapisz pierwszy pomiar, aby śledzić postęp.</span>}
+      {goal.targetDate && <span>{daysToTarget !== null && daysToTarget < 0 ? `Termin minął ${Math.abs(daysToTarget)} ${plural(Math.abs(daysToTarget), "dzień", "dni", "dni")} temu` : `Termin: ${displayDate(goal.targetDate)}${daysToTarget === 0 ? " · dziś" : daysToTarget !== null ? ` · ${daysToTarget} ${plural(daysToTarget, "dzień", "dni", "dni")}` : ""}`}</span>}
     </div>}
   </>;
 }

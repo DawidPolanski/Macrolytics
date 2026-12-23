@@ -12,3 +12,11 @@ export function weightChartScale(values: readonly number[]) {
 
   return { lower, upper, ticks };
 }
+
+// The goal stores no starting weight, so the direction comes from the latest measurement.
+export function weightGoalStatus(current: number, target: number) {
+  const difference = current - target;
+  if (Math.abs(difference) < 0.005) return "Cel osiągnięty";
+  const amount = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 }).format(Math.abs(difference));
+  return `${difference > 0 ? "Do zrzucenia" : "Do przybrania"} ${amount} kg`;
+}
